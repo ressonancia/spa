@@ -218,10 +218,14 @@ const connectedAppsCount = computed(() =>
   clients.value.filter((client) => Number(getClientMetric(client.id).current_connections || 0) > 0).length
 )
 
-const loadMetrics = async () => {
+const loadMetrics = async (organizationId) => {
+  if (!organizationId) {
+    return
+  }
+
   isLoadingMetrics.value = true
   try {
-    const response = await apiRequester.get('/api/metrics')
+    const response = await apiRequester.get(`/api/organizations/${organizationId}/metrics`)
     const list = Array.isArray(response.data) ? response.data : (response.data?.data || [])
     const map = {}
     list.forEach((item) => {
@@ -247,7 +251,7 @@ const loadProjects = async () => {
 
     const [appsResponse] = await Promise.all([
       apiRequester.get(`/api/organizations/${organization.id}/apps`),
-      loadMetrics(),
+      loadMetrics(organization.id),
     ])
 
     if (appsResponse.data.data.length === 0) {

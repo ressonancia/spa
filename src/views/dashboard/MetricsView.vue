@@ -5,43 +5,14 @@
       <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p class="text-sm text-gray-600">
-            Real-time WebSocket connections across
+            Real-time WebSocket connections for
             <span class="font-medium text-gray-900">
-              {{ showAllOrganizations ? 'all your organizations' : (currentOrganization?.name || 'your organization') }}
+              {{ currentOrganization?.name || 'your organization' }}
             </span>.
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
-          <div
-            v-if="hasMultipleOrganizations"
-            class="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-xs font-medium"
-          >
-            <button
-              type="button"
-              @click="showAllOrganizations = false"
-              :class="[
-                !showAllOrganizations
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900',
-                'rounded-md px-3 py-1.5 transition-colors'
-              ]"
-            >
-              Current Org
-            </button>
-            <button
-              type="button"
-              @click="showAllOrganizations = true"
-              :class="[
-                showAllOrganizations
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900',
-                'rounded-md px-3 py-1.5 transition-colors'
-              ]"
-            >
-              All Orgs
-            </button>
-          </div>
 
           <button
             type="button"
@@ -212,7 +183,6 @@
               <tr>
                 <th scope="col" class="px-6 py-3 font-semibold text-gray-900">Application</th>
                 <th scope="col" class="px-6 py-3 font-semibold text-gray-900">App ID</th>
-                <th v-if="showAllOrganizations" scope="col" class="px-6 py-3 font-semibold text-gray-900">Organization</th>
                 <th scope="col" class="px-6 py-3 font-semibold text-gray-900">Current Connections</th>
                 <th scope="col" class="px-6 py-3 text-right font-semibold text-gray-900">Actions</th>
               </tr>
@@ -250,12 +220,6 @@
                   </div>
                 </td>
 
-                <td v-if="showAllOrganizations" class="whitespace-nowrap px-6 py-4">
-                  <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">
-                    {{ app.organization_name || 'Organization' }}
-                  </span>
-                </td>
-
                 <td class="whitespace-nowrap px-6 py-4">
                   <span
                     :class="[
@@ -285,7 +249,6 @@
                       Stats
                     </RouterLink>
                     <RouterLink
-                      v-if="!showAllOrganizations || app.organization_id === currentOrganization?.id"
                       :to="{ name: 'projectSettings', params: { project: app.id } }"
                       class="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50 transition-colors"
                     >
@@ -328,8 +291,6 @@ globalStore.setHeaderLabel('Metrics')
 
 const rawMetrics = ref([])
 const currentOrganization = ref(null)
-const hasMultipleOrganizations = ref(false)
-const showAllOrganizations = ref(false)
 const searchQuery = ref('')
 const isLoading = ref(true)
 const isRefreshing = ref(false)
@@ -344,11 +305,7 @@ let copyTimeout = null
 const formatNumber = (value) => Number(value || 0).toLocaleString()
 
 const scopedApps = computed(() => {
-  const list = showAllOrganizations.value || !currentOrganization.value
-    ? rawMetrics.value
-    : rawMetrics.value.filter((app) => String(app.organization_id) === String(currentOrganization.value.id))
-
-  return list.map((app) => {
+  return rawMetrics.value.map((app) => {
     const stack = resolveStack(app.app_language_choice)
     return {
       ...app,
@@ -367,8 +324,7 @@ const filteredApps = computed(() => {
   return scopedApps.value.filter(
     (app) =>
       (app.app_name || '').toLowerCase().includes(query) ||
-      String(app.app_id || '').toLowerCase().includes(query) ||
-      (app.organization_name || '').toLowerCase().includes(query)
+      String(app.app_id || '').toLowerCase().includes(query)
   )
 })
 
@@ -385,7 +341,15 @@ const fetchMetrics = async () => {
   error.value = null
 
   try {
-    const response = await apiRequester.get('/api/metrics')
+    const user = await globalStore.getUser()
+    const organization = user?.getCurrentOrganization()
+    if (!organization) {
+      error.value = 'No organization selected.'
+      return
+    }
+    currentOrganization.value = organization
+
+    const response = await apiRequester.get(`/api/organizations/${organization.id}/metrics`)
     rawMetrics.value = Array.isArray(response.data) ? response.data : (response.data?.data || [])
     lastUpdated.value = DateTime.now().toFormat('HH:mm:ss')
   } catch (err) {
@@ -421,11 +385,6 @@ const copyAppId = async (appId) => {
 }
 
 onMounted(async () => {
-  const user = await globalStore.getUser()
-  if (user) {
-    currentOrganization.value = user.getCurrentOrganization()
-    hasMultipleOrganizations.value = (user.organizations?.length || 0) > 1
-  }
   await fetchMetrics()
 })
 

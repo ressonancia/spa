@@ -307,7 +307,14 @@ const fetchStats = async () => {
   error.value = null
 
   try {
-    const response = await apiRequester.get('/api/metrics')
+    const user = await globalStore.getUser()
+    const organization = user?.getCurrentOrganization()
+    if (!organization) {
+      error.value = 'No organization selected.'
+      return
+    }
+
+    const response = await apiRequester.get(`/api/organizations/${organization.id}/metrics`)
     const metricsList = Array.isArray(response.data) ? response.data : (response.data?.data || [])
     const param = String(route.params.project)
 
